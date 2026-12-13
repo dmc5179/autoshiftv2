@@ -39,6 +39,7 @@ theme:
     - navigation.instant
     - navigation.tracking
     - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.sections
     - navigation.expand
     - navigation.top
@@ -119,11 +120,14 @@ nav:
     - External Values Repository: docs/external-values-repo.md
     - Workload Partitioning: docs/workload-partitioning.md
     - Observability Metrics: docs/observability-metrics.md
+    - Argo CD Agent: docs/gitops-agent.md
     - Compliance and STIG: docs/compliance.md
   - Operations:
     - Gradual Rollout: docs/gradual-rollout.md
     - ClusterSet Assignment: docs/cluster-set-assignment.md
+    - Disconnected Deployments: docs/disconnected.md
     - OpenShift Fleet Upgrades: docs/ocp-upgrade.md
+    - Disaster Recovery: docs/disaster-recovery.md
     - Releases & OCI: docs/releases.md
   - Development:
     - Developer Guide: docs/developer-guide.md
