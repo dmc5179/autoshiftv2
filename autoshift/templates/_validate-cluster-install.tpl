@@ -28,10 +28,40 @@ Shared so config.acm.provisioning.osImages and the deprecated disconnected.osIma
   {{- end -}}
 {{- end -}}
 
+{{/*
+Validate acm.provisioning.annotations and acm.provisioning.assistedServiceConfig.
+Called with dict "path" (string prefix for errors) "provisioning" (the acm.provisioning dict).
+Both become string maps on the cluster. An unquoted true or 1000000 would not stay a string.
+*/}}
+{{- define "autoshift.validate-acm-provisioning-maps" -}}
+  {{- $path := .path -}}
+  {{- $provisioning := .provisioning -}}
+  {{- $cmAnnotation := "unsupported.agent-install.openshift.io/assisted-service-configmap" -}}
+  {{- $cmName := "assisted-service-config" -}}
+  {{- range $field := (list "annotations" "assistedServiceConfig") -}}
+    {{- $entries := (index $provisioning $field) -}}
+    {{- if kindIs "map" $entries -}}
+      {{- range $key, $value := $entries -}}
+        {{- if not (kindIs "string" $value) }}
+{{ printf "%s: acm.provisioning.%s.%s must be a quoted string" $path $field $key }}
+        {{- end -}}
+      {{- end -}}
+    {{- else if not (kindIs "invalid" $entries) }}
+{{ printf "%s: acm.provisioning.%s must be a map of strings" $path $field }}
+    {{- end -}}
+  {{- end -}}
+  {{- if and (kindIs "map" $provisioning.annotations) $provisioning.assistedServiceConfig -}}
+    {{- if ne (toString (dig $cmAnnotation $cmName $provisioning.annotations)) $cmName }}
+{{ printf "%s: acm.provisioning.annotations sets %s to another ConfigMap while assistedServiceConfig is set; remove one" $path $cmAnnotation }}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
 {{- define "autoshift.validate-disconnected" -}}
   {{- $path := .path -}}
   {{- $disconnected := .config -}}
-  {{- $validDisconnectedKeys := list "mirrorRegistry" "useIDMS" "disableDefaultCatalogs" "catalogs" "osImages" -}}
+  {{- $validDisconnectedKeys := list "mirrorRegistry" "useIDMS" "disableDefaultCatalogs" "catalogs" "osImages" "releaseSignatures" -}}
+  {{- $validSignatureKeys := list "version" "digest" "signatures" -}}
   {{- $validMirrorRegKeys := list "host" "path" "ca" "caRef" "mirrors" "tagMirrors" "releaseImage" -}}
   {{- $validMirrorEntryKeys := list "source" "mirror" -}}
   {{- $validCaRefKeys := list "name" "key" "namespace" -}}
@@ -91,6 +121,27 @@ Shared so config.acm.provisioning.osImages and the deprecated disconnected.osIma
 {{ printf "%s: disconnected.mirrorRegistry.caRef.key is required" $path }}
     {{- end -}}
   {{- end -}}
+  {{- $signatureList := list -}}
+  {{- if hasKey $disconnected "releaseSignatures" -}}
+    {{- if kindIs "slice" $disconnected.releaseSignatures -}}
+      {{- $signatureList = $disconnected.releaseSignatures -}}
+    {{- else }}
+{{ printf "%s: disconnected.releaseSignatures must be a list; set [] for none" $path }}
+    {{- end -}}
+  {{- end -}}
+  {{- range $idx, $entry := $signatureList -}}
+    {{- range $key, $_ := $entry -}}
+      {{- if not (has $key $validSignatureKeys) }}
+{{ printf "%s: disconnected.releaseSignatures[%d].%s is not a recognized field (valid: %s)" $path $idx $key (join ", " $validSignatureKeys) }}
+      {{- end -}}
+    {{- end -}}
+    {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" (toString (index $entry "digest" | default ""))) }}
+{{ printf "%s: disconnected.releaseSignatures[%d].digest must be sha256: followed by 64 lowercase hex characters" $path $idx }}
+    {{- end -}}
+    {{- if not (index $entry "signatures") }}
+{{ printf "%s: disconnected.releaseSignatures[%d].signatures needs at least one signature" $path $idx }}
+    {{- end -}}
+  {{- end -}}
   {{- $catalogs := ($disconnected.catalogs | default list) -}}
   {{- if and (gt (len $catalogs) 0) (not $mirrorReg.host) }}
 {{ printf "%s: disconnected.mirrorRegistry.host is required when catalogs are defined" $path }}
@@ -122,7 +173,7 @@ Returns newline-separated error strings (empty string = no errors).
 {{- define "autoshift.validate-workload-partitioning" -}}
   {{- $path := .path -}}
   {{- $wp := .config -}}
-  {{- $validWpKeys := list "reservedCpus" "isolatedCpus" "nodeSelector" "numaTopology" "realTimeKernel" "globallyDisableIrqLoadBalancing" "hugepages" -}}
+  {{- $validWpKeys := list "performanceProfile" "reservedCpus" "isolatedCpus" "nodeSelector" "machineConfigPoolSelector" "numaTopology" "realTimeKernel" "globallyDisableIrqLoadBalancing" "hugepages" -}}
   {{- $validWpHugepagesKeys := list "defaultSize" "pages" -}}
   {{- $validWpPageKeys := list "size" "count" "node" -}}
   {{- $validNumaTopologies := list "single-numa-node" "best-effort" "restricted" -}}
@@ -131,11 +182,45 @@ Returns newline-separated error strings (empty string = no errors).
 {{ printf "%s: workloadPartitioning.%s is not a recognized field (valid: %s)" $path $key (join ", " $validWpKeys) }}
     {{- end -}}
   {{- end -}}
+  {{- /* Full mode (performanceProfile) and simple mode (the other keys) are exclusive within one
+         block. rendered-config deep-merges blocks, so a cluster may still set performanceProfile
+         under a clusterset that uses simple mode; the policy lets performanceProfile win there. */ -}}
+  {{- if hasKey $wp "performanceProfile" -}}
+    {{- $pp := index $wp "performanceProfile" -}}
+    {{- range $key := (list "reservedCpus" "isolatedCpus" "nodeSelector" "machineConfigPoolSelector" "numaTopology" "realTimeKernel" "globallyDisableIrqLoadBalancing" "hugepages") -}}
+      {{- if hasKey $wp $key }}
+{{ printf "%s: workloadPartitioning.%s cannot be combined with workloadPartitioning.performanceProfile; use one mode" $path $key }}
+      {{- end -}}
+    {{- end -}}
+    {{- if not (kindIs "map" $pp) }}
+{{ printf "%s: workloadPartitioning.performanceProfile must be a map with a spec" $path }}
+    {{- else -}}
+      {{- range $key, $_ := $pp -}}
+        {{- if eq $key "name" }}
+{{ printf "%s: workloadPartitioning.performanceProfile.name is not supported; the profile is always named workload-partitioning" $path }}
+        {{- else if not (has $key (list "spec" "annotations")) }}
+{{ printf "%s: workloadPartitioning.performanceProfile.%s is not a recognized field (valid: spec, annotations)" $path $key }}
+        {{- end -}}
+      {{- end -}}
+      {{- $ppSpec := index $pp "spec" -}}
+      {{- if not (kindIs "map" $ppSpec) }}
+{{ printf "%s: workloadPartitioning.performanceProfile.spec is required and must be a map" $path }}
+      {{- else -}}
+        {{- if not (and (dig "cpu" "reserved" "" $ppSpec) (dig "cpu" "isolated" "" $ppSpec)) }}
+{{ printf "%s: workloadPartitioning.performanceProfile.spec.cpu.reserved and .isolated are required" $path }}
+        {{- end -}}
+        {{- if not (dig "nodeSelector" dict $ppSpec) }}
+{{ printf "%s: workloadPartitioning.performanceProfile.spec.nodeSelector is required" $path }}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- else -}}
   {{- if and (index $wp "reservedCpus") (not (index $wp "isolatedCpus")) }}
 {{ printf "%s: workloadPartitioning.isolatedCpus is required when reservedCpus is set" $path }}
   {{- end -}}
   {{- if and (index $wp "isolatedCpus") (not (index $wp "reservedCpus")) }}
 {{ printf "%s: workloadPartitioning.reservedCpus is required when isolatedCpus is set" $path }}
+  {{- end -}}
   {{- end -}}
   {{- $wpNuma := (index $wp "numaTopology" | default "") -}}
   {{- if and (not (empty $wpNuma)) (not (has (toString $wpNuma) $validNumaTopologies)) }}
@@ -292,6 +377,15 @@ Collects all errors and reports them together.
         {{- range splitList "\n" $acmErrStr }}
           {{- $errors = append $errors . }}
         {{- end }}
+      {{- end }}
+    {{- end }}
+
+    {{/* Validate acm.provisioning.annotations and acm.provisioning.assistedServiceConfig */}}
+    {{- $acmProvisioning := (dig "config" "acm" "provisioning" (dict) $cluster) | default dict }}
+    {{- $acmMapsErrStr := (include "autoshift.validate-acm-provisioning-maps" (dict "path" $path "provisioning" $acmProvisioning)) | trim }}
+    {{- if $acmMapsErrStr }}
+      {{- range splitList "\n" $acmMapsErrStr }}
+        {{- $errors = append $errors . }}
       {{- end }}
     {{- end }}
 
@@ -849,6 +943,15 @@ Collects all errors and reports them together.
         {{- range splitList "\n" $csAcmErrStr }}
           {{- $errors = append $errors . }}
         {{- end }}
+      {{- end }}
+    {{- end }}
+
+    {{/* Validate acm.provisioning.annotations and acm.provisioning.assistedServiceConfig */}}
+    {{- $csAcmProvisioning := (dig "acm" "provisioning" (dict) $csConfig) | default dict }}
+    {{- $csAcmMapsErrStr := (include "autoshift.validate-acm-provisioning-maps" (dict "path" $csPath "provisioning" $csAcmProvisioning)) | trim }}
+    {{- if $csAcmMapsErrStr }}
+      {{- range splitList "\n" $csAcmMapsErrStr }}
+        {{- $errors = append $errors . }}
       {{- end }}
     {{- end }}
 
