@@ -1,3 +1,4 @@
+---
 apiVersion: policy.open-cluster-management.io/v1
 kind: PolicyGenerator
 metadata:
@@ -70,8 +71,11 @@ policies:
       placementPath: placement-crs-mint-hub.yaml
     hubTemplateOptions:
       serviceAccountName: autoshift-policy-service-account
+    # The Job takes roxctl from the running central Deployment. policy-acs-central is Compliant
+    # as soon as the Central resource exists, before the Operator creates that Deployment, so
+    # waiting on it alone built the first Job from the fallback image tag.
     dependencies:
-      - name: policy-acs-central
+      - name: policy-acs-central-test
     manifests:
       - path: manifests/crs/crs-resources.yaml
   - name: policy-acs-crs-test

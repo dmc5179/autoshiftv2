@@ -125,7 +125,12 @@ object-templates-raw: |
       - kind: ServiceAccount
         name: acs-crs-generate
         namespace: stackrox
+  # A Job's pod template is immutable, and both images above are looked up, not fixed: the
+  # roxctl image changes when the Operator upgrades Central, and the oc image when OpenShift
+  # upgrades. Without recreateOption the policy can only report that it cannot update the Job.
+  # A recreated Job mints nothing while each cluster's CRS is still valid.
   - complianceType: musthave
+    recreateOption: IfRequired
     objectDefinition:
       apiVersion: batch/v1
       kind: Job
