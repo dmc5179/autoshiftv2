@@ -1,26 +1,27 @@
 # Adding a platform
 
-AutoShift supports Amazon Web Services, VMware vSphere, and bare metal. Four policy directories
-are platform-specific: `infra-nodes`, `worker-nodes`, `storage-nodes`, and `cluster-install`.
-Everything else discovers what it needs at reconcile time and is platform-neutral.
+AutoShift supports Amazon Web Services, VMware vSphere, and bare metal. This checklist covers the
+four policy directories that support multiple platforms: `infra-nodes`, `worker-nodes`,
+`storage-nodes`, and `cluster-install`. The `gpu-nodes` policy is also provider-specific, but it
+supports only Amazon Web Services.
 
-This page is the checklist for adding a fourth. It is derived from the commits that added vSphere,
+This page is the checklist for adding a fourth platform. It is derived from the commits that added vSphere,
 restated against the current repository layout.
 
 ## Before starting
 
-Confirm the platform has a Machine API provider. The node policies clone a worker `MachineSet`, so
-a platform without one cannot have them at any level of effort. Amazon Web Services, Microsoft
+Confirm the platform has a Machine API provider. The node policies use a worker `MachineSet` as
+their source, so a platform without one cannot use them. Amazon Web Services, Microsoft
 Azure, IBM Cloud, Google Cloud, vSphere, Nutanix, and OpenStack qualify. Oracle Cloud
 Infrastructure does not: it is an external platform with no Machine API or Cluster API provider,
 so only `cluster-install` could ever apply to it.
 
-Pick one name and use it in all four places that must agree:
+Pick a platform string and a config key, then wire them into these four places:
 
 - `$validPlatforms` in `autoshift/templates/_validate-cluster-install.tpl`
 - the `autoshift.io/<component>-provider` values in each `placement-<platform>.yaml`
 - the filename suffix of `autoshift/values/clusters/_example-cluster-install-<platform>.yaml`
-- the `shared:` list in `.github/config-key-conventions.yaml`
+- the config key in the `shared:` list in `.github/config-key-conventions.yaml`
 
 vSphere uses `vmware` as its platform string and `vsphere` as its config key. That split is
 historical. Avoid repeating it.
@@ -56,7 +57,8 @@ body so it renders to nothing for other platforms:
 ```
 {{- if and (eq (index $ci "createCluster" | default "") "true")
            (eq $platform "<platform>")
-           (not (empty (index $config "<configkey>"))) }}
+           (not (empty (index $config "<configkey>")))
+           (or (empty $mc) (eq $mcOwningNs $cm.metadata.namespace)) }}
 ```
 
 Register it in `policy-generator-config.yaml`. Do not add a placement: every `cluster-install`
@@ -90,10 +92,10 @@ A new top-level configuration key must be added to the `shared:` list in
 
 Add `autoshift/values/clusters/_example-cluster-install-<platform>.yaml`.
 
-This file is load-bearing for continuous integration, not documentation. The test harness
-discovers platforms by globbing it: the platform key comes from the filename suffix, and each file
-produces its own resolution profile with the node-provider labels pinned to that name. Populate it
-fully. Commented-out keys reduce coverage.
+This file is load-bearing for continuous integration, not documentation. The test harness discovers
+examples by globbing it. The filename suffix becomes a variant key, and each file produces its own
+resolution profile with the node-provider labels pinned to that variant. Use the platform string as
+the suffix for the primary example. Populate it fully. Commented-out keys reduce coverage.
 
 Update the three `*-nodes-provider` comments in `autoshift/values/clustersets/_example.yaml`.
 Declare any new `autoshift.io/` label there as well, or the label contract test fails. Reusing the
@@ -118,8 +120,8 @@ Everything else in `e2e_test.go` is glob-driven and needs no change.
 
 - `docs/cluster-install.md`: the platform list, the policy list, the diagram, the `platform:`
   field comment, and a platform-specific section
-- `docs/values-reference.md`: the `*-nodes-provider` rows
-- `README.md`: the two places that enumerate platforms
+- `docs/values-reference.md`: the infra and storage provider rows
+- `README.md`: the platform descriptions and badges
 - `mkdocs.yaml`: only when adding a page, not when editing one
 - `.vale/styles/config/vocabularies/AutoShift/accept.txt`: the platform name, if Vale rejects it
 - `.gitleaks.toml`: only if an example contains a credential-shaped literal. Prefer
@@ -131,18 +133,17 @@ Everything else in `e2e_test.go` is glob-driven and needs no change.
 
 ```bash
 make install-policy-generator
-cd tools && go test -tags integration ./... -count=1
+cd tools && go test -tags integration ./... -v -count=1
 ```
 
 That is the command continuous integration runs.
 
-## Known gap in the shared node manifests
+## Shared node manifests
 
-The create path is per-provider. The remove and readiness manifests are not, and they read
-`providerSpec.value.placement.availabilityZone`, which exists only on Amazon Web Services. Their
-placements select on `autoshift.io/<component>-nodes` with no provider predicate, so they are
-already placed on vSphere clusters, where that field is absent.
+The create path is per-provider. The remove and readiness manifests are shared. They derive a zone
+from `providerSpec.value.zone`, then from `providerSpec.value.placement.availabilityZone`, and
+finally from the worker `MachineSet` name suffix. Their placements have no provider predicate.
 
-A new platform inherits the same mismatch. Decide whether to make the shared manifests
-provider-tolerant or to add provider predicates to their placements before adding a fourth
-provider, rather than after.
+A new provider must use one of those zone forms or set the existing
+`autoshift.io/<component>-nodes-zone-N` labels. Add provider-only test coverage when its provider
+spec differs from the hybrid worker `MachineSet` fixtures.
