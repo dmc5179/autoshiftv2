@@ -38,7 +38,10 @@ object-templates-raw: |
   {{hub- fail "model-egress: config.model-egress.namespaces is missing or empty; list the namespaces to fence" hub}}
   {{hub- end hub}}
   {{hub- $base := (dig "baseline" (dict) $cfg) hub}}
-  - complianceType: musthave
+  # mustonlyhave: the policy owns this object outright. musthave would merge into it, keeping any
+  # field the template no longer sets or someone else added, such as a stale subject selector or
+  # an extra Allow rule.
+  - complianceType: mustonlyhave
     objectDefinition:
       apiVersion: policy.networking.k8s.io/v1alpha1
       kind: AdminNetworkPolicy
