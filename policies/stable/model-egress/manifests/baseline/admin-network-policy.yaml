@@ -19,7 +19,9 @@
 # rule leaves other traffic to the cluster default (allow), so the DNS rule is
 # not strictly required today — it is here so that adding a later default-deny
 # layer cannot silently break name resolution, which presents as a broken model
-# rather than as a network problem.
+# rather than as a network problem. An ANP Allow is final: no NetworkPolicy or
+# BaselineAdminNetworkPolicy can narrow port 5353 to openshift-dns for these
+# namespaces afterwards.
 #
 # Fails, rather than rendering nothing, when config.model-egress.namespaces is missing or empty: an
 # AdminNetworkPolicy that selects no namespace protects nothing while reporting Compliant. It also
@@ -36,16 +38,6 @@ object-templates-raw: |
   {{hub- fail "model-egress: config.model-egress.namespaces is missing or empty; list the namespaces to fence" hub}}
   {{hub- end hub}}
   {{hub- $base := (dig "baseline" (dict) $cfg) hub}}
-  {{hub- range $ns := $namespaces hub}}
-  - complianceType: musthave
-    objectDefinition:
-      apiVersion: v1
-      kind: Namespace
-      metadata:
-        name: {{hub $ns hub}}
-        labels:
-          autoshift.io/ai-workload: 'true'
-  {{hub- end hub}}
   - complianceType: musthave
     objectDefinition:
       apiVersion: policy.networking.k8s.io/v1alpha1
@@ -58,10 +50,16 @@ object-templates-raw: |
         # hub-resolved value fails resolution outright, and surfaces only as a
         # policy that applies nothing while reporting Compliant.
         priority: {{hub (dig "priority" 50 $base) hub}}
+        # Selected by name. kubernetes.io/metadata.name is set by the API server and cannot be
+        # changed, so a namespace admin cannot remove their namespace from the fence the way they
+        # could remove a label. A listed namespace that does not exist yet is fenced from the
+        # moment it is created, and a misspelled one selects nothing rather than being created.
         subject:
           namespaces:
-            matchLabels:
-              autoshift.io/ai-workload: 'true'
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: {{hub $namespaces | toJson hub}}
         egress:
           - name: deny-cloud-metadata
             action: Deny

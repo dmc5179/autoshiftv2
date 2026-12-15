@@ -35,10 +35,11 @@ Enable with `autoshift.io/model-egress: 'true'`. The label is the only switch.
 
 | Key | Default | Notes |
 |---|---|---|
-| `namespaces` | | required. Each is labeled `autoshift.io/ai-workload`, which the `AdminNetworkPolicy` selects on |
+| `namespaces` | | required. The `AdminNetworkPolicy` selects these namespaces by name. A namespace that does not exist yet is fenced as soon as it is created; the policy does not create it |
 | `baseline.priority` | `50` | `AdminNetworkPolicy` priority; a lower value wins between policies |
 
 The `llm` namespace in the sample is an example; list the namespaces your models and agents run in.
+The list is the boundary: a model deployed into a namespace that is not on it is not fenced.
 
 The policy fails, and says so, when `namespaces` is missing or empty, because an
 `AdminNetworkPolicy` that selects no namespace protects nothing while reporting Compliant. It also
@@ -89,6 +90,15 @@ Two things that will matter when that work lands, learned while prototyping it:
   `metadata.name` to `^default$`, and each rule's `to` has `maxProperties: 1`.
 
 ## What this cannot close
+
+**Pods on the host network.** OVN applies the rule to a pod's own network interface. A pod
+with `hostNetwork: true`, or one privileged enough to enter the node's network namespace,
+sends traffic that never passes through it. Keep model namespaces on the `restricted-v2`
+security context constraint.
+
+**A forwarder in another namespace.** Only the listed namespaces are fenced, and nothing here
+stops them reaching other pods. A pod in an unlisted namespace that fetches URLs on request
+can fetch the metadata endpoint for them.
 
 **DNS exfiltration.** Data encoded in subdomain labels still reaches CoreDNS,
 which forwards it upstream. That resolution leaves via the node, so no pod-level
