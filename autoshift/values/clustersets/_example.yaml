@@ -3681,7 +3681,7 @@ hubClusterSets:
       # are not supported.
       agent-sandbox: 'false'
       agent-sandbox-subscription-name: agent-sandbox-operator
-      agent-sandbox-channel: preview-0.9
+      agent-sandbox-channel: stable
       agent-sandbox-source: redhat-operators
       agent-sandbox-source-namespace: openshift-marketplace
       agent-sandbox-version: ''

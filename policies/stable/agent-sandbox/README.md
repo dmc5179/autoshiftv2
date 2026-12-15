@@ -25,10 +25,10 @@ hubClusterSets:
     labels:
       agent-sandbox: 'true'
       agent-sandbox-subscription-name: agent-sandbox-operator
-      agent-sandbox-channel: preview-0.9
+      agent-sandbox-channel: stable
       agent-sandbox-source: redhat-operators
       agent-sandbox-source-namespace: openshift-marketplace
-      # agent-sandbox-version: 'agent-sandbox-operator.v0.9.0'   # optional CSV pin
+      # agent-sandbox-version: 'agent-sandbox-operator.v1.0.0'   # optional CSV pin
 ```
 
 Set labels in values files only. The `cluster-labels` policy stamps them onto each cluster.
@@ -52,7 +52,7 @@ OpenShell's preflight checks for `sandboxes.agents.x-k8s.io` serving `v1beta1` a
 
 ## Install mode
 
-Checked against the catalog on OpenShift 4.22, `agent-sandbox-operator` v0.9.0:
+Checked against the catalog on OpenShift 4.22, `agent-sandbox-operator` v1.0.0:
 
 ```
 OwnNamespace=False  SingleNamespace=False  MultiNamespace=False  AllNamespaces=True
