@@ -24,7 +24,7 @@ is why it ships alone rather than as part of a broader egress posture.
 
 ```yaml
 config:
-  modelEgress:
+  model-egress:
     baseline:
       priority: 50
     namespaces:

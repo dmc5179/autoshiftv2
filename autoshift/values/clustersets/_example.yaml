@@ -57,7 +57,7 @@ hubClusterSets:
       # Denies 169.254.169.254 and fd00:ec2::254 to the listed namespaces, plus an explicit
       # DNS allow. That is the whole of what model-egress ships: default-deny egress, FQDN
       # allowlists and ACL audit logging are not implemented.
-      modelEgress:
+      model-egress:
         baseline:
           priority: 50                # AdminNetworkPolicy priority; lower wins
         # Required. Namespaces to fence; 'llm' is an example. Each is labeled
@@ -3689,7 +3689,7 @@ hubClusterSets:
       # Denies the cloud metadata endpoint (169.254.169.254, fd00:ec2::254) to
       # model and agent namespaces, so a prompt-injected model cannot read the
       # node's instance credentials. Nothing else is blocked. Needs
-      # config.modelEgress.namespaces above to say which namespaces it fences.
+      # config.model-egress.namespaces above to say which namespaces it fences.
       model-egress: 'false'
 
       # =======================================================================

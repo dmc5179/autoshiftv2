@@ -331,7 +331,7 @@ clusters:
       # =======================================================================
       # Model Egress
       # =======================================================================
-      # Needs config.modelEgress.namespaces to say which namespaces it fences.
+      # Needs config.model-egress.namespaces to say which namespaces it fences.
       model-egress: 'false'
 
       # =======================================================================

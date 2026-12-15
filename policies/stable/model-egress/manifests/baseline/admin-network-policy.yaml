@@ -21,7 +21,7 @@
 # layer cannot silently break name resolution, which presents as a broken model
 # rather than as a network problem.
 #
-# Fails, rather than rendering nothing, when config.modelEgress.namespaces is missing or empty: an
+# Fails, rather than rendering nothing, when config.model-egress.namespaces is missing or empty: an
 # AdminNetworkPolicy that selects no namespace protects nothing while reporting Compliant. It also
 # fails when the rendered-config ConfigMap is missing. The enablement label is the only switch.
 #
@@ -30,10 +30,10 @@
 # work.
 object-templates-raw: |
   {{hub- $raw := (fromConfigMap .PolicyMetadata.namespace (printf "%s.rendered-config" .ManagedClusterName) "config" | default "") hub}}
-  {{hub- $cfg := (index ($raw | fromYaml | default dict) "modelEgress" | default dict) hub}}
+  {{hub- $cfg := (index ($raw | fromYaml | default dict) "model-egress" | default dict) hub}}
   {{hub- $namespaces := (dig "namespaces" (list) $cfg) hub}}
   {{hub- if not $namespaces hub}}
-  {{hub- fail "model-egress: config.modelEgress.namespaces is missing or empty; list the namespaces to fence" hub}}
+  {{hub- fail "model-egress: config.model-egress.namespaces is missing or empty; list the namespaces to fence" hub}}
   {{hub- end hub}}
   {{hub- $base := (dig "baseline" (dict) $cfg) hub}}
   {{hub- range $ns := $namespaces hub}}
