@@ -333,6 +333,12 @@ clusters:
       vertical-pod-autoscaler-source-namespace: openshift-marketplace
 
       # =======================================================================
+      # Model Egress
+      # =======================================================================
+      # Needs config.model-egress.namespaces to say which namespaces it fences.
+      model-egress: 'false'
+
+      # =======================================================================
       # Ptp
       # =======================================================================
       ptp: 'false'
