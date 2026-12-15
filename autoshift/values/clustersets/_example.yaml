@@ -60,9 +60,9 @@ hubClusterSets:
       model-egress:
         baseline:
           priority: 50                # AdminNetworkPolicy priority; lower wins
-        # Required. Namespaces to fence; 'llm' is an example. Each is labeled
-        # autoshift.io/ai-workload, which is what the AdminNetworkPolicy selects
-        # on. Do NOT list models-as-a-service or redhat-ai-gateway-infra:
+        # Required. Namespaces to fence, selected by name; 'llm' is an example.
+        # A listed namespace that does not exist yet is fenced once created.
+        # Do NOT list models-as-a-service or redhat-ai-gateway-infra:
         # maas-api, Limitador and Authorino make outbound calls, and breaking
         # them presents as a 403 or 504 at the gateway rather than as anything
         # network-shaped.
